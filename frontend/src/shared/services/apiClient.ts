@@ -96,13 +96,21 @@ class ApiClient {
     return response.data
   }
 
-  async post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.post<T>(url, data, config)
+  async post<TResponse, TRequest = unknown>(
+    url: string,
+    data?: TRequest,
+    config?: AxiosRequestConfig
+  ): Promise<TResponse> {
+    const response = await this.client.post<TResponse>(url, data, config)
     return response.data
   }
 
-  async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.put<T>(url, data, config)
+  async put<TResponse, TRequest = unknown>(
+    url: string,
+    data?: TRequest,
+    config?: AxiosRequestConfig
+  ): Promise<TResponse> {
+    const response = await this.client.put<TResponse>(url, data, config)
     return response.data
   }
 

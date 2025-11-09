@@ -1,140 +1,289 @@
-// ====== SHARED TYPES ======
-// ❌ PROBLEMA: Types muy básicos sin validation avanzada
-// ❌ PROBLEMA: No branded types para type safety
-// ❌ PROBLEMA: No utility types para transformaciones
+export type ISODateString = string
+export type ISODateTimeString = string
 
-// ❌ PROBLEMA: Product interface sin validaciones avanzadas
-// ❌ PROBLEMA: No computed properties o getters
-// ❌ PROBLEMA: Price como number sin decimal precision handling
-export interface Product {
-  id: number
-  name: string
-  price: number // ❌ PROBLEMA: Should be branded type for currency
-  stock: number
-  category: string // ❌ PROBLEMA: Should be enum or union type
-  description?: string
-  image?: string // ❌ PROBLEMA: Should be array of images
-  isActive?: boolean
-  createdAt?: string // ❌ PROBLEMA: Should be Date type with proper handling
-  updatedAt?: string
-  // ❌ PROBLEMA: Missing fields: SKU, weight, dimensions, ratings, etc.
+export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'MXN'
+
+export interface Money {
+  amount: number
+  currency: CurrencyCode
+  formatted?: string
 }
 
-// ❌ PROBLEMA: User interface muy básica
-// ❌ PROBLEMA: No role-based fields
-// ❌ PROBLEMA: No address management
+export interface PaginationParams {
+  page?: number
+  perPage?: number
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+  search?: string
+  filters?: Record<string, string | number | boolean>
+}
+
+export interface PaginatedResult<T> {
+  data: ReadonlyArray<T>
+  meta: {
+    page: number
+    perPage: number
+    totalItems: number
+    totalPages: number
+    hasPreviousPage: boolean
+    hasNextPage: boolean
+  }
+}
+
+export interface ApiError {
+  message: string
+  status: number
+  code?: string
+  details?: unknown
+  requestId?: string
+  timestamp?: ISODateTimeString
+}
+
+export interface ApiResponse<T> {
+  data: T
+  message?: string
+  metadata?: Record<string, unknown>
+}
+
+export type ProductCategory =
+  | 'Electronics'
+  | 'Home'
+  | 'Sports'
+  | 'Fashion'
+  | 'Beauty'
+  | 'Toys'
+  | 'Other'
+
+export interface ProductImage {
+  url: string
+  altText: string
+  isPrimary?: boolean
+}
+
+export interface ProductInventory {
+  sku: string
+  quantityAvailable: number
+  isBackorderable: boolean
+  allowPreorder: boolean
+  minPurchaseQuantity: number
+  maxPurchaseQuantity?: number
+}
+
+export interface ProductVariant {
+  id: number
+  name: string
+  optionValues: Record<string, string>
+  price: Money
+  inventory: ProductInventory
+  image?: ProductImage
+}
+
+export interface ProductRatingSummary {
+  average: number
+  count: number
+}
+
+export interface Product {
+  id: number
+  slug: string
+  name: string
+  description: string
+  category: ProductCategory
+  tags: ReadonlyArray<string>
+  images: ReadonlyArray<ProductImage>
+  price: Money
+  compareAtPrice?: Money
+  variants: ReadonlyArray<ProductVariant>
+  inventory: ProductInventory
+  rating?: ProductRatingSummary
+  attributes?: Record<string, string | number | boolean>
+  metadata?: Record<string, unknown>
+  isActive: boolean
+  createdAt: ISODateTimeString
+  updatedAt: ISODateTimeString
+}
+
+export type ProductSummary = Pick<
+  Product,
+  'id' | 'slug' | 'name' | 'category' | 'price' | 'images' | 'rating'
+>
+
+export type UserRole = 'customer' | 'admin' | 'manager' | 'support'
+
+export interface UserAddress {
+  id: number
+  label: string
+  recipientName: string
+  addressLine1: string
+  addressLine2?: string
+  city: string
+  state: string
+  postalCode: string
+  country: string
+  phone?: string
+  isDefault: boolean
+}
+
+export interface UserPreferences {
+  newsletterOptIn: boolean
+  marketingOptIn: boolean
+  preferredCurrency: CurrencyCode
+  language: string
+}
+
 export interface User {
   id: number
   email: string
   firstName: string
   lastName: string
-  isActive?: boolean
-  createdAt?: string
-  updatedAt?: string
-  // ❌ PROBLEMA: Missing fields: role, avatar, phone, address, preferences
+  role: UserRole
+  avatarUrl?: string
+  phoneNumber?: string
+  isActive: boolean
+  addresses: ReadonlyArray<UserAddress>
+  preferences?: UserPreferences
+  createdAt: ISODateTimeString
+  updatedAt: ISODateTimeString
 }
 
-// ❌ PROBLEMA: OrderItem sin business validation rules
-export interface OrderItem {
-  id?: number
-  productId: number
-  productName: string
-  quantity: number // ❌ PROBLEMA: No min/max validation
-  unitPrice: number // ❌ PROBLEMA: Currency handling
-  totalPrice: number // ❌ PROBLEMA: Should be computed, not stored
-  // ❌ PROBLEMA: Missing: product image, SKU, discount info
-}
-
-// ❌ PROBLEMA: Order interface sin workflow states apropiados
-// ❌ PROBLEMA: Status como string literal - should be more structured
-export interface Order {
-  id?: number
-  userId: number
-  items: OrderItem[]
-  subtotal: number
-  taxAmount: number
-  shippingAmount: number
-  totalAmount: number // ❌ PROBLEMA: Should be computed
-  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
-  shippingAddress: string // ❌ PROBLEMA: Should be structured address
-  paymentMethod: string // ❌ PROBLEMA: Should be enum
-  trackingNumber?: string
-  createdAt?: string
-  updatedAt?: string
-  // ❌ PROBLEMA: Missing: billing address, payment status, refund info
-}
-
-// ❌ PROBLEMA: CartItem muy simple sin persistence logic
-export interface CartItem {
-  product: Product
-  quantity: number
-  // ❌ PROBLEMA: Missing: addedAt, selectedOptions, saved for later
-}
-
-// ❌ PROBLEMA: ApiResponse genérico muy básico
-// ❌ PROBLEMA: No pagination info
-// ❌ PROBLEMA: No metadata fields
-export interface ApiResponse<T> {
-  data: T
-  message?: string
-  error?: string
-  // ❌ PROBLEMA: Missing: pagination, metadata, request ID, timestamp
-}
-
-// ❌ PROBLEMA: PaginationParams sin sorting y advanced filtering
-export interface PaginationParams {
-  page?: number
-  limit?: number
-  search?: string
-  category?: string
-  minPrice?: number
-  maxPrice?: number
-  // ❌ PROBLEMA: Missing: sort, order, filters array, facets
-}
-
-// ❌ PROBLEMA: Auth types sin security considerations
-// ❌ PROBLEMA: No password strength validation
-// ❌ PROBLEMA: No multi-factor auth support
 export interface LoginRequest {
   email: string
   password: string
-  // ❌ PROBLEMA: Missing: rememberMe, captcha, MFA code
+  rememberMe?: boolean
 }
 
 export interface RegisterRequest {
   email: string
   password: string
+  confirmPassword: string
   firstName: string
   lastName: string
-  // ❌ PROBLEMA: Missing: terms acceptance, password confirmation, phone
+  acceptTerms: boolean
 }
 
-// ❌ PROBLEMA: AuthResponse sin refresh token
-// ❌ PROBLEMA: No token expiry information
+export interface AuthTokens {
+  accessToken: string
+  refreshToken: string
+  expiresAt: ISODateTimeString
+  tokenType: 'Bearer'
+}
+
 export interface AuthResponse {
-  token: string // ❌ PROBLEMA: Should include refresh token
+  tokens: AuthTokens
   user: User
-  // ❌ PROBLEMA: Missing: refreshToken, expiresAt, tokenType
 }
 
-// ❌ PROBLEMA: ApiError muy básico sin error codes
-// ❌ PROBLEMA: No internationalization support
-// ❌ PROBLEMA: No error tracking ID
-export interface ApiError {
-  message: string
-  status: number
-  details?: any
-  // ❌ PROBLEMA: Missing: errorCode, trackingId, timestamp, i18nKey
+export type OrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled'
+  | 'refunded'
+
+export type PaymentStatus = 'unpaid' | 'paid' | 'refunded' | 'failed'
+
+export type PaymentMethod =
+  | 'credit_card'
+  | 'debit_card'
+  | 'paypal'
+  | 'bank_transfer'
+  | 'cash_on_delivery'
+
+export interface OrderTotals {
+  subtotal: Money
+  discountTotal: Money
+  taxTotal: Money
+  shippingTotal: Money
+  grandTotal: Money
 }
 
-// ❌ PROBLEMA: No utility types para:
-// - Partial updates
-// - Form states
-// - Loading states  
-// - Error states
-// - Async operations
-// - Brand types para type safety
+export interface OrderItem {
+  id: number
+  productId: number
+  productName: string
+  productSlug: string
+  quantity: number
+  unitPrice: Money
+  discount?: Money
+  total: Money
+  image?: ProductImage
+  variant?: ProductVariant
+}
 
-// ❌ PROBLEMA: No enums para constants
-// ❌ PROBLEMA: No discriminated unions para complex states
-// ❌ PROBLEMA: No generic constraints para reusability
+export interface OrderShipment {
+  carrier: string
+  serviceLevel: string
+  trackingNumber?: string
+  shippedAt?: ISODateTimeString
+  deliveredAt?: ISODateTimeString
+}
+
+export interface Order {
+  id: number
+  orderNumber: string
+  userId: number
+  status: OrderStatus
+  paymentStatus: PaymentStatus
+  paymentMethod: PaymentMethod
+  items: ReadonlyArray<OrderItem>
+  totals: OrderTotals
+  shippingAddress: UserAddress
+  billingAddress: UserAddress
+  notes?: string
+  shipments: ReadonlyArray<OrderShipment>
+  placedAt: ISODateTimeString
+  updatedAt: ISODateTimeString
+  cancelledAt?: ISODateTimeString
+}
+
+export interface CartItem {
+  id: number
+  product: ProductSummary
+  variantId?: number
+  quantity: number
+  unitPrice: Money
+  lineTotal: Money
+  addedAt: ISODateTimeString
+  metadata?: Record<string, unknown>
+}
+
+export interface CartTotals {
+  items: Money
+  discount: Money
+  tax: Money
+  shipping: Money
+  grandTotal: Money
+}
+
+export interface Cart {
+  id: number
+  userId?: number
+  items: ReadonlyArray<CartItem>
+  totals: CartTotals
+  currency: CurrencyCode
+  updatedAt: ISODateTimeString
+}
+
+export interface WishlistItem {
+  id: number
+  product: ProductSummary
+  addedAt: ISODateTimeString
+}
+
+export interface Wishlist {
+  id: number
+  userId: number
+  items: ReadonlyArray<WishlistItem>
+  updatedAt: ISODateTimeString
+}
+
+export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error'
+
+export interface AsyncState<T> {
+  status: AsyncStatus
+  data?: T
+  error?: ApiError
+}
+

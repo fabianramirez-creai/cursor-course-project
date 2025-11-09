@@ -2,7 +2,7 @@ import React from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { Layout } from 'antd'
 import AppHeader from '@shared/components/Layout/Header'
-import HomePage from './pages/HomePage'
+import HomePage from '@features/Home/pages/HomePage'
 
 const { Content, Footer } = Layout
 
