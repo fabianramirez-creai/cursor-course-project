@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: E-commerce API
+  version: 1.0.0
+  description: >
+    API para gestionar productos y recursos del e-commerce. Autenticación JWT (Bearer token).
+servers:
+  - url: https://api.example.com
+    description: Producción
+  - url: http://localhost:8000
+    description: Desarrollo
+tags:
+  - name: Products
+    description: Operaciones sobre el catálogo de productos
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Product:
+      type: object
+      required: [id, name, price, currency, stock, category, is_active]
+      properties:
+        id:
+          type: integer
+          example: 42
+        name:
+          type: string
+          example: "Mechanical Keyboard"
+        price:
+          type: number
+          format: decimal
+          example: 129.99
+        currency:
+          type: string
+          example: "USD"
+        stock:
+          type: integer
+          example: 20
+        category:
+          type: string
+          example: "Electronics"
+        description:
+          type: string
+          nullable: true
+          example: "RGB keyboard with hot-swappable switches"
+        is_active:
+          type: boolean
+          example: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ProductCreate:
+      type: object
+      required: [name, price, stock, category]
+      properties:
+        name:
+          type: string
+        price:
+          type: number
+          format: decimal
+        stock:
+          type: integer
+        category:
+          type: string
+        description:
+          type: string
+        currency:
+          type: string
+          default: "USD"
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+paths:
+  /products:
+    get:
+      tags: [Products]
+      summary: Listar productos
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: min_price
+          schema:
+            type: number
+        - in: query
+          name: max_price
+          schema:
+            type: number
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Lista paginada de productos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+        "401":
+          description: No autorizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [Products]
+      summary: Crear producto
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductCreate"
+      responses:
+        "201":
+          description: Producto creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: No autorizado
+  /products/{product_id}:
+    get:
+      tags: [Products]
+      summary: Obtener producto por ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Producto encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          description: No encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [Products]
+      summary: Actualizar producto
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                price:
+                  type: number
+                  format: decimal
+                stock:
+                  type: integer
+                category:
+                  type: string
+                description:
+                  type: string
+                is_active:
+                  type: boolean
+                currency:
+                  type: string
+      responses:
+        "200":
+          description: Producto actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          description: Datos inválidos
+        "404":
+          description: No encontrado
+    delete:
+      tags: [Products]
+      summary: Eliminar (soft delete) producto
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Eliminado con éxito
+        "404":
+          description: No encontrado

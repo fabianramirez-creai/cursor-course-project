@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "syncInterval": "weekly",
+  "pages": ["wiki/Home.md", "wiki/Architecture.md", "wiki/Development.md", "wiki/API.md", "wiki/Troubleshooting.md"]
+}

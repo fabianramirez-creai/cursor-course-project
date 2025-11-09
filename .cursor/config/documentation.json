@@ -1,0 +1,6 @@
+{
+  "autoGenerate": false,
+  "sourcePaths": ["docs"],
+  "outputFormats": ["html", "pdf"],
+  "reviewers": []
+}

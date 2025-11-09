@@ -1,0 +1,5 @@
+{
+  "topics": ["architecture", "backend", "frontend", "devops"],
+  "owners": [],
+  "reviewCycleDays": 30
+}
