@@ -1,279 +1,189 @@
-from fastapi import APIRouter, HTTPException, Query
-from typing import List, Optional
-import logging
-from .models import Product
-from .database import (
-    get_products_from_db, 
-    create_product_in_db, 
-    get_product_by_id, 
-    update_product_in_db, 
-    delete_product_from_db
-)
+from __future__ import annotations
 
-# ❌ PROBLEMA: Logging básico sin configuración
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from datetime import datetime
+from decimal import Decimal
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from src.products.application.use_cases.create_product import (
+    CreateProductCommand,
+    CreateProductUseCase,
+)
+from src.products.application.use_cases.delete_product import (
+    DeleteProductCommand,
+    DeleteProductUseCase,
+)
+from src.products.application.use_cases.get_product import (
+    GetProductQuery,
+    GetProductUseCase,
+)
+from src.products.application.use_cases.list_products import (
+    ListProductsQuery,
+    ListProductsUseCase,
+)
+from src.products.application.use_cases.update_product import (
+    UpdateProductCommand,
+    UpdateProductUseCase,
+)
+from src.products.domain.exceptions import InvalidProductDataError, ProductNotFoundError
+from src.products.infrastructure.dependencies import (
+    get_create_product_uc,
+    get_delete_product_uc,
+    get_get_product_uc,
+    get_list_products_uc,
+    get_update_product_uc,
+)
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
-# ❌ PROBLEMA: Lógica de negocio mezclada con presentación
-@router.get("/", response_model=List[Product])
-async def get_products(
+
+class ProductResponse(BaseModel):
+    id: int
+    name: str
+    price: Decimal = Field(..., gt=0)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    stock: int = Field(..., ge=0)
+    category: str
+    description: Optional[str] = None
+    is_active: bool
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    @classmethod
+    def from_dto(cls, dto):
+        return cls(
+            id=dto.id,
+            name=dto.name,
+            price=dto.price,
+            currency=dto.currency,
+            stock=dto.stock,
+            category=dto.category,
+            description=dto.description,
+            is_active=dto.is_active,
+            created_at=dto.created_at,
+            updated_at=dto.updated_at,
+        )
+
+
+class ProductCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    price: Decimal = Field(..., gt=0)
+    stock: int = Field(default=0, ge=0)
+    category: str = Field(..., min_length=1, max_length=255)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+
+
+class ProductUpdateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    price: Optional[Decimal] = Field(default=None, gt=0)
+    stock: Optional[int] = Field(default=None, ge=0)
+    category: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    is_active: Optional[bool] = None
+    currency: Optional[str] = Field(default="USD", min_length=3, max_length=3)
+
+
+@router.get("/", response_model=List[ProductResponse])
+async def list_products(
     category: Optional[str] = Query(None, description="Filter by category"),
-    min_price: Optional[float] = Query(None, ge=0, description="Minimum price"),
-    max_price: Optional[float] = Query(None, ge=0, description="Maximum price"),
+    min_price: Optional[Decimal] = Query(None, ge=0, description="Minimum price"),
+    max_price: Optional[Decimal] = Query(None, ge=0, description="Maximum price"),
     search: Optional[str] = Query(None, description="Search in product name"),
     limit: int = Query(20, ge=1, le=100, description="Number of products to return"),
-    offset: int = Query(0, ge=0, description="Number of products to skip")
+    offset: int = Query(0, ge=0, description="Number of products to skip"),
+    use_case: ListProductsUseCase = Depends(get_list_products_uc),
 ):
-    """
-    Get all products with optional filters.
-    
-    ❌ PROBLEMA: Business logic in controller
-    ❌ PROBLEMA: SQL injection vulnerabilities
-    ❌ PROBLEMA: No error handling consistency
-    """
-    try:
-        # ❌ PROBLEMA: Query building manual y vulnerable
-        query = "SELECT * FROM products WHERE is_active = 1"
-        params = []
-        
-        # ❌ PROBLEMA: SQL injection vulnerability - string concatenation
-        if category:
-            query += f" AND category = '{category}'"  # VULNERABLE!
-        
-        if min_price is not None:
-            query += " AND price >= ?"
-            params.append(min_price)
-            
-        if max_price is not None:
-            query += " AND price <= ?"
-            params.append(max_price)
-            
-        if search:
-            # ❌ PROBLEMA: SQL injection vulnerability
-            query += f" AND name LIKE '%{search}%'"  # VULNERABLE!
-        
-        query += f" LIMIT {limit} OFFSET {offset}"  # ❌ También vulnerable
-        
-        logger.info(f"Executing query: {query}")  # ❌ PROBLEMA: Logging sensitive data
-        
-        # ❌ PROBLEMA: Acceso directo a base de datos
-        products_data = get_products_from_db(query, params)
-        
-        # ❌ PROBLEMA: Transformación manual sin validación
-        products = []
-        for p in products_data:
-            try:
-                product = Product(
-                    id=p[0],
-                    name=p[1],
-                    price=p[2],  # ❌ PROBLEMA: Float para dinero
-                    stock=p[3],
-                    category=p[4],
-                    description=p[5] if p[5] else "",
-                    is_active=bool(p[6])
-                )
-                products.append(product)
-            except Exception as e:
-                # ❌ PROBLEMA: Error silencioso
-                logger.error(f"Error parsing product {p[0]}: {e}")
-                continue
-        
-        return products
-        
-    except Exception as e:
-        # ❌ PROBLEMA: Error handling genérico sin contexto
-        logger.error(f"Error getting products: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+    query = ListProductsQuery(
+        category=category,
+        min_price=min_price,
+        max_price=max_price,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+    products = await run_in_threadpool(use_case.execute, query)
+    return [ProductResponse.from_dto(dto) for dto in products]
 
-@router.get("/{product_id}", response_model=Product)
-async def get_product(product_id: int):
-    """
-    Get a single product by ID.
-    
-    ❌ PROBLEMA: No validación de input
-    ❌ PROBLEMA: SQL injection vulnerability
-    """
-    try:
-        if product_id <= 0:  # ❌ PROBLEMA: Validación básica en controller
-            raise HTTPException(status_code=400, detail="Invalid product ID")
-        
-        # ❌ PROBLEMA: SQL directo vulnerable
-        query = f"SELECT * FROM products WHERE id = {product_id} AND is_active = 1"
-        product_data = get_product_by_id(query)
-        
-        if not product_data:
-            raise HTTPException(status_code=404, detail="Product not found")
-        
-        # ❌ PROBLEMA: Mapeo manual repetido
-        product = Product(
-            id=product_data[0],
-            name=product_data[1],
-            price=product_data[2],
-            stock=product_data[3],
-            category=product_data[4],
-            description=product_data[5] if product_data[5] else "",
-            is_active=bool(product_data[6])
-        )
-        
-        return product
-        
-    except HTTPException:
-        raise  # Re-raise HTTP exceptions
-    except Exception as e:
-        logger.error(f"Error getting product {product_id}: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
 
-@router.post("/", response_model=dict, status_code=201)
-async def create_product(product_data: dict):  # ❌ PROBLEMA: dict en vez de Pydantic model
-    """
-    Create a new product.
-    
-    ❌ PROBLEMA: No validación con Pydantic
-    ❌ PROBLEMA: SQL injection vulnerability
-    ❌ PROBLEMA: No transacciones
-    """
-    try:
-        # ❌ PROBLEMA: Validación manual en vez de Pydantic
-        name = product_data.get("name")
-        price = product_data.get("price")
-        stock = product_data.get("stock", 0)
-        category = product_data.get("category")
-        description = product_data.get("description", "")
-        
-        # ❌ PROBLEMA: Validaciones básicas en controller
-        if not name or not name.strip():
-            raise HTTPException(status_code=400, detail="Product name is required")
-        
-        if price is None or price <= 0:
-            raise HTTPException(status_code=400, detail="Price must be greater than 0")
-            
-        if stock < 0:
-            raise HTTPException(status_code=400, detail="Stock cannot be negative")
-            
-        if not category:
-            raise HTTPException(status_code=400, detail="Category is required")
-        
-        # ❌ PROBLEMA: SQL injection vulnerable - string formatting
-        query = f"""
-        INSERT INTO products (name, price, stock, category, description, is_active) 
-        VALUES ('{name}', {price}, {stock}, '{category}', '{description}', 1)
-        """
-        
-        logger.info(f"Creating product with query: {query}")  # ❌ Logging sensitive data
-        
-        product_id = create_product_in_db(query)
-        
-        return {
-            "message": "Product created successfully",
-            "id": product_id,
-            "name": name
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error creating product: {e}")
-        raise HTTPException(status_code=500, detail="Error creating product")
+@router.get("/{product_id}", response_model=ProductResponse)
+async def get_product(
+    product_id: int,
+    use_case: GetProductUseCase = Depends(get_get_product_uc),
+):
+    if product_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid product ID")
 
-@router.put("/{product_id}", response_model=dict)
-async def update_product(product_id: int, product_data: dict):
-    """
-    Update an existing product.
-    
-    ❌ PROBLEMA: Lógica duplicada de create_product
-    ❌ PROBLEMA: No verificación de existencia
-    ❌ PROBLEMA: Update parcial no manejado correctamente
-    """
     try:
-        if product_id <= 0:
-            raise HTTPException(status_code=400, detail="Invalid product ID")
-        
-        # ❌ PROBLEMA: No verificar si el producto existe
-        name = product_data.get("name")
-        price = product_data.get("price")
-        stock = product_data.get("stock")
-        category = product_data.get("category")
-        description = product_data.get("description")
-        
-        # ❌ PROBLEMA: Update parcial mal manejado
-        update_fields = []
-        if name:
-            update_fields.append(f"name='{name}'")  # ❌ SQL injection
-        if price is not None:
-            update_fields.append(f"price={price}")
-        if stock is not None:
-            update_fields.append(f"stock={stock}")
-        if category:
-            update_fields.append(f"category='{category}'")  # ❌ SQL injection
-        if description is not None:
-            update_fields.append(f"description='{description}'")  # ❌ SQL injection
-        
-        if not update_fields:
-            raise HTTPException(status_code=400, detail="No fields to update")
-        
-        # ❌ PROBLEMA: SQL building manual y vulnerable
-        query = f"""
-        UPDATE products 
-        SET {', '.join(update_fields)}
-        WHERE id={product_id} AND is_active=1
-        """
-        
-        logger.info(f"Updating product with query: {query}")
-        
-        rows_affected = update_product_in_db(query)
-        
-        if rows_affected == 0:
-            raise HTTPException(status_code=404, detail="Product not found")
-        
-        return {
-            "message": "Product updated successfully",
-            "id": product_id
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error updating product {product_id}: {e}")
-        raise HTTPException(status_code=500, detail="Error updating product")
+        dto = await run_in_threadpool(use_case.execute, GetProductQuery(product_id))
+    except ProductNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ProductResponse.from_dto(dto)
 
-@router.delete("/{product_id}", response_model=dict)
-async def delete_product(product_id: int):
-    """
-    Delete a product (soft delete by setting is_active=False).
-    
-    ❌ PROBLEMA: Hard delete sin verificaciones
-    ❌ PROBLEMA: No verificar dependencias (órdenes)
-    """
+
+@router.post("/", response_model=ProductResponse, status_code=201)
+async def create_product(
+    payload: ProductCreateRequest,
+    use_case: CreateProductUseCase = Depends(get_create_product_uc),
+):
+    command = CreateProductCommand(
+        name=payload.name,
+        price=payload.price,
+        stock=payload.stock,
+        category=payload.category,
+        description=payload.description,
+        currency=payload.currency,
+    )
     try:
-        if product_id <= 0:
-            raise HTTPException(status_code=400, detail="Invalid product ID")
-        
-        # ❌ PROBLEMA: No verificar si tiene órdenes asociadas
-        # ❌ PROBLEMA: Hard delete en vez de soft delete
-        query = f"DELETE FROM products WHERE id = {product_id}"  # ❌ SQL injection
-        
-        rows_affected = delete_product_from_db(query)
-        
-        if rows_affected == 0:
-            raise HTTPException(status_code=404, detail="Product not found")
-        
-        return {
-            "message": "Product deleted successfully",
-            "id": product_id
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error deleting product {product_id}: {e}")
-        raise HTTPException(status_code=500, detail="Error deleting product")
+        dto = await run_in_threadpool(use_case.execute, command)
+    except InvalidProductDataError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ProductResponse.from_dto(dto)
 
-# ❌ PROBLEMA: No endpoints para:
-# - Bulk operations
-# - Stock management
-# - Category management
-# - Product images
-# - Product reviews
-# - Inventory tracking
+
+@router.put("/{product_id}", response_model=ProductResponse)
+async def update_product(
+    product_id: int,
+    payload: ProductUpdateRequest,
+    use_case: UpdateProductUseCase = Depends(get_update_product_uc),
+):
+    if product_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid product ID")
+
+    command = UpdateProductCommand(
+        product_id=product_id,
+        name=payload.name,
+        price=payload.price,
+        stock=payload.stock,
+        category=payload.category,
+        description=payload.description,
+        is_active=payload.is_active,
+        currency=payload.currency or "USD",
+    )
+
+    try:
+        dto = await run_in_threadpool(use_case.execute, command)
+    except ProductNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (InvalidProductDataError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return ProductResponse.from_dto(dto)
+
+
+@router.delete("/{product_id}", status_code=204)
+async def delete_product(
+    product_id: int,
+    use_case: DeleteProductUseCase = Depends(get_delete_product_uc),
+):
+    if product_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid product ID")
+
+    command = DeleteProductCommand(product_id=product_id)
+    try:
+        await run_in_threadpool(use_case.execute, command)
+    except ProductNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

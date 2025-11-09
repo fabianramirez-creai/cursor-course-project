@@ -26,6 +26,11 @@ app.add_middleware(
 # Include routers
 app.include_router(products_router)
 
+
+@app.on_event("startup")
+async def on_startup() -> None:
+    init_db()
+
 @app.get("/", tags=["General"])
 async def root():
     """Root endpoint - basic health check"""

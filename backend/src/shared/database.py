@@ -1,129 +1,66 @@
-import sqlite3
+from __future__ import annotations
+
 import os
-from typing import Optional
+import sqlite3
+from pathlib import Path
+from typing import Callable, Dict
 
-# ❌ PROBLEMA: Configuración global básica sin validación
-DATABASE_PATH = "ecommerce.db"
+DATABASE_FILENAME = os.getenv("DATABASE_FILENAME", "ecommerce.db")
+DATABASE_PATH = Path(os.getenv("DATABASE_PATH", DATABASE_FILENAME)).resolve()
 
-def get_database_url() -> str:
-    """
-    Get database URL/path.
-    
-    ❌ PROBLEMA: Hardcoded path sin environment variables
-    ❌ PROBLEMA: No support para diferentes entornos
-    """
+
+def get_database_path() -> Path:
     return DATABASE_PATH
+
 
 def get_connection() -> sqlite3.Connection:
     """
-    Get database connection - shared utility.
-    
-    ❌ PROBLEMA: No connection pooling
-    ❌ PROBLEMA: No configuración de performance
-    ❌ PROBLEMA: No timeout configuration
+    Provide a configured SQLite connection.
     """
-    try:
-        conn = sqlite3.connect(DATABASE_PATH)
-        
-        # ❌ PROBLEMA: Configuraciones básicas comentadas
-        # conn.execute("PRAGMA foreign_keys = ON")  # Should be enabled
-        # conn.execute("PRAGMA journal_mode = WAL")  # For better concurrency
-        # conn.execute("PRAGMA synchronous = NORMAL")  # For performance
-        
-        return conn
-    except Exception as e:
-        print(f"❌ Error connecting to database: {e}")
-        raise
+    conn = sqlite3.connect(DATABASE_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return conn
 
-def init_db():
-    """
-    Initialize all database tables.
-    
-    ❌ PROBLEMA: Solo inicializa products, no es escalable
-    ❌ PROBLEMA: No migration system
-    ❌ PROBLEMA: No version control de schema
-    """
-    try:
-        print("🔧 Initializing shared database...")
-        
-        # Initialize products table
-        from src.products.database import init_database as init_products_db
-        init_products_db()
-        
-        # ❌ PROBLEMA: No inicialización de otras tablas futuras:
-        # - users table
-        # - orders table  
-        # - order_items table
-        # - categories table
-        
-        print("✅ Database initialization completed")
-        
-    except Exception as e:
-        print(f"❌ Error during database initialization: {e}")
-        raise
 
-def check_db_health() -> dict:
+def connection_factory() -> sqlite3.Connection:
+    return get_connection()
+
+
+def init_db() -> None:
     """
-    Basic database health check.
-    
-    ❌ PROBLEMA: Health check muy básico
-    ❌ PROBLEMA: No métricas de performance
+    Initialize database schemas required by the application.
     """
+    from src.products.infrastructure.database import init_products_schema
+    from src.users.infrastructure.database import init_users_schema
+
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    init_products_schema(connection_factory)
+    init_users_schema(connection_factory)
+
+
+def check_db_health() -> Dict[str, object]:
     try:
-        conn = get_connection()
-        cursor = conn.cursor()
-        
-        # Check if we can query
-        cursor.execute("SELECT 1")
-        result = cursor.fetchone()
-        
-        # Check products table
-        cursor.execute("SELECT COUNT(*) FROM products")
-        products_count = cursor.fetchone()[0]
-        
-        conn.close()
-        
+        with get_connection() as conn:
+            cursor = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1")
+            active_products = cursor.fetchone()[0]
         return {
             "status": "healthy",
-            "database_path": DATABASE_PATH,
-            "products_count": products_count,
-            "connection_test": "passed"
+            "database_path": str(DATABASE_PATH),
+            "active_products": active_products,
         }
-        
-    except Exception as e:
+    except Exception as exc:  # pragma: no cover - diagnostics
         return {
             "status": "unhealthy",
-            "error": str(e),
-            "database_path": DATABASE_PATH
+            "database_path": str(DATABASE_PATH),
+            "error": str(exc),
         }
 
-def reset_database():
-    """
-    Reset database - DELETE ALL DATA.
-    
-    ❌ PROBLEMA: Función peligrosa sin confirmaciones
-    ❌ PROBLEMA: No backup antes del reset
-    """
-    try:
-        if os.path.exists(DATABASE_PATH):
-            print("⚠️  WARNING: Deleting existing database...")
-            os.remove(DATABASE_PATH)
-            
-        print("🔧 Recreating database...")
-        init_db()
-        print("✅ Database reset completed")
-        
-    except Exception as e:
-        print(f"❌ Error resetting database: {e}")
-        raise
 
-# ❌ PROBLEMA: No funciones para:
-# - Connection pooling management
-# - Database migrations
-# - Schema versioning
-# - Backup/restore utilities
-# - Performance monitoring
-# - Connection cleanup
-# - Transaction management utilities
-
+def reset_database() -> None:
+    if DATABASE_PATH.exists():
+        DATABASE_PATH.unlink()
+    init_db()
 
