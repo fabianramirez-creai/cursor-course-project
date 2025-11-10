@@ -38,6 +38,15 @@ Thumbs.db
 *.temp
 *.log
 
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+backend/venv/
+backend/ecommerce.db
+
 # Package manager files
 package-lock.json
 yarn.lock

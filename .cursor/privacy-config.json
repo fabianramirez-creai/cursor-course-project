@@ -1,0 +1,22 @@
+{
+    "privacyMode": {
+      "enabled": true,
+      "level": "maximum",
+      "dataCollection": {
+        "telemetry": false,
+        "errorReporting": false,
+        "usageAnalytics": false,
+        "codeSnippets": false
+      },
+      "localProcessing": {
+        "enabled": true,
+        "offlineMode": true,
+        "localModels": true
+      },
+      "networking": {
+        "externalConnections": false,
+        "proxyRequired": true,
+        "certificateValidation": "strict"
+      }
+    }
+  }

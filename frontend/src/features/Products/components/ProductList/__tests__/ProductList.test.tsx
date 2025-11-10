@@ -1,6 +1,6 @@
-import React from 'react'
+import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
-import { vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import type { ProductSummary } from '@shared/types'
 import { ProductList } from '../ProductList'
 
