@@ -1,0 +1,27 @@
+{
+    "mcps": {
+      "playwright": {
+        "command": "npx",
+        "args": ["@modelcontextprotocol/server-playwright"]
+      },
+      "database": {
+        "command": "npx",
+        "args": ["@modelcontextprotocol/server-postgres"],
+        "env": {
+          "DATABASE_URL": "postgresql://localhost:5432/ecommerce"
+        }
+      },
+      "git": {
+        "command": "npx",
+        "args": ["@modelcontextprotocol/server-git"]
+      },
+      "internal-api": {
+        "command": "node",
+        "args": ["dist/mcp/internal-api-server.js"]
+      },
+      "monitoring": {
+        "command": "node",
+        "args": ["dist/mcp/monitoring-server.js"]
+      }
+    }
+  }
